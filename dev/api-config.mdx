@@ -1,0 +1,239 @@
+---
+title: "Config API — LLM models and criteria sets"
+description: "REST endpoints for managing LLM model configurations and evaluation criteria sets: GET/POST/PUT/DELETE /api/config/models and /api/config/criteria-sets."
+---
+
+The Config API manages two types of configuration: LLM model connections and evaluation criteria sets. All endpoints are under the `/api/config` prefix.
+
+## Models
+
+### List models
+
+```
+GET /api/config/models
+```
+
+```json Response
+{
+  "models": [
+    {
+      "id": 1,
+      "model_id": "gpt-4o",
+      "name": "GPT-4o",
+      "provider": "openai",
+      "base_url": "https://api.openai.com/v1",
+      "requires_key": true,
+      "has_key": true,
+      "is_active": true
+    }
+  ],
+  "active_model": "gpt-4o"
+}
+```
+
+Note: `has_key` is a boolean — the actual key value is never returned.
+
+---
+
+### Create a model
+
+```
+POST /api/config/models
+```
+
+<ParamField body="model_id" type="string" required>
+  The model identifier used in API requests (e.g., `gpt-4o`, `claude-3-5-sonnet-20241022`). Must be unique.
+</ParamField>
+
+<ParamField body="name" type="string" required>
+  Display name shown in the UI.
+</ParamField>
+
+<ParamField body="provider" type="string" required>
+  `openai` for OpenAI-compatible APIs, `anthropic` for Anthropic, `local` for local models.
+</ParamField>
+
+<ParamField body="base_url" type="string" required>
+  API base URL (e.g., `https://api.openai.com/v1`).
+</ParamField>
+
+<ParamField body="requires_key" type="boolean">
+  Default `true`. Set to `false` for endpoints that don't require authentication.
+</ParamField>
+
+<ParamField body="api_key" type="string">
+  API key. Stored locally, never returned in API responses.
+</ParamField>
+
+Returns the created model object (without `api_key`).
+
+`409` — a model with the same `model_id` already exists
+
+---
+
+### Update a model
+
+```
+PUT /api/config/models/{model_id}
+```
+
+<ParamField path="model_id" type="integer" required>
+  Internal model record ID (not the model_id string).
+</ParamField>
+
+Accepts the same fields as create, except `model_id` cannot be changed. Passing `api_key: null` clears the stored key; passing `api_key: ""` also clears it.
+
+Returns the updated model object.
+
+---
+
+### Delete a model
+
+```
+DELETE /api/config/models/{model_id}
+```
+
+<ParamField path="model_id" type="integer" required>
+  Internal model record ID.
+</ParamField>
+
+If the deleted model was the active model, the first remaining model becomes active.
+
+```json Response
+{"ok": true}
+```
+
+---
+
+### Set active model
+
+```
+PATCH /api/config/active-model
+```
+
+<ParamField body="model_id" type="string" required>
+  The `model_id` string (not the integer `id`) of the model to activate.
+</ParamField>
+
+```json Response
+{"ok": true, "active_model": "gpt-4o"}
+```
+
+`404` — no model with that model_id exists
+
+---
+
+## Criteria Sets
+
+### List criteria sets
+
+```
+GET /api/config/criteria-sets
+```
+
+```json Response
+[
+  {
+    "id": 1,
+    "name": "Дефолтные критерии",
+    "content": "# Критерии оценки инструкций\n...",
+    "is_active": true,
+    "is_default": true,
+    "created_at": "2024-01-01T00:00:00"
+  }
+]
+```
+
+---
+
+### Create a criteria set
+
+```
+POST /api/config/criteria-sets
+```
+
+<ParamField body="name" type="string" required>
+  Display name for the criteria set.
+</ParamField>
+
+<ParamField body="content" type="string" required>
+  Full Markdown content in the same format as `criteria.md`. Must include `###` headings with criterion IDs for the evaluator to parse correctly.
+</ParamField>
+
+Returns the created criteria set. New sets are not active by default.
+
+---
+
+### Update a criteria set
+
+```
+PUT /api/config/criteria-sets/{set_id}
+```
+
+<ParamField path="set_id" type="integer" required>
+  Criteria set ID.
+</ParamField>
+
+Accepts `name` and `content`. Returns the updated set.
+
+---
+
+### Activate a criteria set
+
+```
+PATCH /api/config/criteria-sets/{set_id}/activate
+```
+
+Sets this criteria set as active. All other sets become inactive.
+
+Returns the activated criteria set object.
+
+---
+
+### Reset default set
+
+```
+PATCH /api/config/criteria-sets/{set_id}/reset
+```
+
+Reloads the default criteria set content from `criteria.md` on disk (priority: next to `.exe` → `_MEIPASS` → project root). Only works on the set marked `is_default: true`.
+
+`400` — set is not the default set  
+`404` — `criteria.md` file not found
+
+---
+
+### Delete a criteria set
+
+```
+DELETE /api/config/criteria-sets/{set_id}
+```
+
+The default criteria set (`is_default: true`) cannot be deleted. If the deleted set was active, the first remaining set becomes active.
+
+```json Response
+{"ok": true}
+```
+
+`400` — cannot delete default set
+
+---
+
+### Get criteria dictionary
+
+```
+GET /api/config/criteria
+```
+
+Returns the active criteria set parsed into a `{id: description}` dictionary. Used by the frontend to render criterion labels in tooltips.
+
+```json Response
+{
+  "0.1": "Заголовок — Заголовок сформулирован в форме существительного",
+  "0.2": "Титульная фраза — Перед нумерованными шагами присутствует титульная фраза",
+  "1.1": "Цель и контекст — Вводный текст объясняет, зачем пользователю выполнять эти действия",
+  "2.3": "Параметры и команды — Если шаг включает ввод команды, указано что именно вводить"
+}
+```
+
+`404` — no active criteria set, or no criteria IDs found in the content

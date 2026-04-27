@@ -1,0 +1,110 @@
+---
+title: "Manage evaluation criteria sets"
+description: "Create Markdown criteria sets in doc-reviewer. Edit the default set, build custom sets per document type, and switch the active set without restarting the app."
+---
+
+Evaluation criteria define exactly what an LLM checks for in each instruction. doc-reviewer ships with a default criteria set and lets you create additional sets for different document types or evaluation standards. Only one criteria set is active at a time.
+
+## Default criteria
+
+The default criteria set covers the following dimensions of instruction quality:
+
+<AccordionGroup>
+  <Accordion title="0. Instruction structure">
+    **0.1 Heading** — The heading uses a deverbal noun form (e.g., "Настройка подключения"), not an infinitive or question.
+
+    **0.2 Title phrase** — The body opens with a "Чтобы [goal]:" phrase before the numbered steps.
+  </Accordion>
+  <Accordion title="1. Introductory text">
+    **1.1 Goal and context** — The introduction explains why the user would perform this task.
+
+    **1.2 Prerequisites** — Required roles, permissions, or infrastructure dependencies are listed (if any).
+
+    **1.3 Warnings** — Irreversible or high-risk actions are called out before the steps begin.
+  </Accordion>
+  <Accordion title="2. Steps">
+    **2.1 One action per step** — Each numbered step describes exactly one user action, using an imperative verb.
+
+    **2.2 UI elements** — Steps name the specific buttons, fields, menus, or tabs the user interacts with.
+
+    **2.3 Parameters and commands** — Commands with multiple parameters include usage examples.
+
+    **2.4 Intermediate results** — Key steps describe the system's response so the user knows the step completed correctly.
+  </Accordion>
+  <Accordion title="3. Result (optional)">
+    **3.1 Final result** — If a result section is present, it describes what changed in the system in past tense.
+
+    This criterion is optional — if no result section exists, the criterion is automatically marked "ok".
+  </Accordion>
+  <Accordion title="4. Troubleshooting (optional)">
+    **4.1 Error handling** — If a troubleshooting section is present, it lists typical problems and how to resolve them.
+
+    This criterion is optional — if no troubleshooting section exists, the criterion is automatically marked "ok".
+  </Accordion>
+</AccordionGroup>
+
+## Create a custom criteria set
+
+<Steps>
+  <Step title="Open Settings">
+    Click **Settings** in the sidebar, then select the **Criteria** tab.
+  </Step>
+  <Step title="Click New criteria set">
+    Click **New criteria set** and give it a name (for example, "Deployment guides" or "API references").
+  </Step>
+  <Step title="Write the criteria in Markdown">
+    Criteria sets use the same Markdown format as the default `criteria.md`. The format is:
+
+    ```markdown
+    ## Роль
+
+    [LLM role description — this becomes the system prompt]
+
+    ---
+
+    ## 0. Section group name
+
+    ### 0.1 Criterion name
+
+    Criterion description — what the LLM should check for.
+
+    ### 0.2 Another criterion <опциональный>
+
+    Optional criterion — if the corresponding section is absent, mark as "ok".
+    ```
+
+    The `## Роль` section is extracted and used as the LLM's system role. Criteria marked `<опциональный>` are only evaluated if the relevant section is present in the instruction.
+  </Step>
+  <Step title="Save and activate">
+    Save the criteria set. Click **Activate** to make it the active set for all future evaluations.
+  </Step>
+</Steps>
+
+<Tip>
+  When creating criteria for a new document type, start by copying the default criteria set and removing or adjusting criteria that don't apply. This is faster than writing from scratch and ensures the JSON response format remains compatible.
+</Tip>
+
+## Override the default criteria with a file
+
+You can replace the bundled default criteria by placing a `criteria.md` file next to the `doc-reviewer.exe`. doc-reviewer checks for this file on every startup:
+
+1. If `criteria.md` exists next to the executable → use it
+2. Otherwise → use the bundled criteria
+
+This is useful for deploying doc-reviewer to a team with a pre-configured criteria set without needing each user to configure it manually.
+
+<Note>
+  Placing a `criteria.md` next to the executable only affects the default set during initial database setup. It does not override criteria sets already saved in the database. Use the **Settings → Criteria → Reset to default** button to reload the default set from the file.
+</Note>
+
+## Switch the active criteria set
+
+Click **Activate** on any criteria set in the Settings → Criteria list. The active set is used for all evaluations immediately — no restart required.
+
+## Reset the default criteria set
+
+If you have modified the default criteria set and want to restore it to the bundled content, click **Reset to default** in the criteria set detail. This reads the current `criteria.md` file (next to the executable or the bundled copy) and replaces the set's content.
+
+<Warning>
+  Resetting the default criteria set overwrites any manual edits you've made to it. If you want to keep your customizations, create a new criteria set and copy your content there before resetting.
+</Warning>

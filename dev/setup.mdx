@@ -1,0 +1,136 @@
+---
+title: "Developer setup: run doc-reviewer from source"
+description: "Run doc-reviewer from source: install Python 3.11+ and Node 18+ dependencies, start the FastAPI backend and Vite dev server, and learn when restarts are needed."
+---
+
+This guide sets up a local development environment for contributing to doc-reviewer. In development mode, the FastAPI backend and Vite frontend run as separate processes. The frontend proxies `/api` requests to the backend.
+
+## Prerequisites
+
+- Python 3.11 or 3.12 (pymorphy3 requires 3.11+)
+- Node.js 18+ and npm
+- Git
+
+## Clone and install dependencies
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/amihailov76/doc-reviewer.git
+    cd doc-reviewer
+    ```
+  </Step>
+  <Step title="Install Python dependencies">
+    ```bash
+    pip install -r requirements.txt
+    ```
+
+    Key dependencies:
+    - `fastapi` + `uvicorn` — HTTP server
+    - `sqlalchemy` — ORM for SQLite
+    - `pymorphy3` — Russian morphological analyzer (used for section classification)
+    - `PyMuPDF` — PDF parsing
+    - `python-docx` — DOCX parsing
+    - `httpx` — sync HTTP client for LLM calls
+    - `playwright` — headless browser for URL-based document fetch
+    - `pyinstaller` — for building the `.exe` (not needed for dev)
+  </Step>
+  <Step title="Install Playwright browsers (optional)">
+    Only required if you need the URL-based document upload feature:
+    ```bash
+    playwright install chromium
+    ```
+  </Step>
+  <Step title="Install frontend dependencies">
+    ```bash
+    cd frontend
+    npm install
+    cd ..
+    ```
+  </Step>
+</Steps>
+
+## Run in development mode
+
+<Steps>
+  <Step title="Start the backend">
+    ```bash
+    python run_dev.py
+    ```
+
+    This starts FastAPI with Uvicorn on `http://localhost:8000`. On first run, `init_db()` creates the SQLite database at `data/db.sqlite` and loads default models and criteria.
+  </Step>
+  <Step title="Start the frontend">
+    Open a second terminal:
+    ```bash
+    cd frontend
+    npm run dev
+    ```
+
+    Vite starts on `http://localhost:5173`. It proxies all `/api` requests to `http://localhost:8000`.
+  </Step>
+  <Step title="Open the app">
+    Navigate to `http://localhost:5173` in your browser.
+  </Step>
+</Steps>
+
+<Note>
+  In development, the frontend is served by Vite, not FastAPI. FastAPI only handles `/api` routes. In production, FastAPI serves the compiled Vite bundle as static files.
+</Note>
+
+## Project structure
+
+```
+doc-reviewer/
+├── backend/
+│   ├── main.py              # FastAPI app, router wiring, SPA serving
+│   ├── database.py          # SQLAlchemy models, init_db, migrations
+│   ├── config.py            # LLM model loading and activation
+│   ├── routers/
+│   │   ├── documents.py     # Upload, parse, manage documents
+│   │   ├── evaluation.py    # LLM evaluation, SSE streaming
+│   │   ├── instructions.py  # Section classification management
+│   │   ├── snapshots.py     # Snapshot CRUD and comparison
+│   │   ├── groups.py        # Product group management
+│   │   ├── config_router.py # Model and criteria set config
+│   │   ├── web.py           # URL-based document fetch
+│   │   └── projects.py      # Project management and context gen
+│   └── services/
+│       ├── detector.py      # Section classifier (pymorphy3)
+│       ├── evaluator.py     # LLM call and response parsing
+│       ├── context_generator.py  # Product context generation
+│       ├── playwright_fetch.py   # URL → Markdown conversion
+│       └── parser/          # Format parsers (pdf, docx, md, txt)
+├── frontend/
+│   └── src/
+│       ├── pages/           # React page components
+│       ├── components/      # Shared UI components
+│       └── context/         # React context (DocumentContext)
+├── criteria.md              # Default evaluation criteria
+├── models.yml               # Default LLM model config (loaded on first run)
+├── requirements.txt
+├── run_dev.py               # Dev server launcher
+├── run_prod.py              # Production server launcher
+└── doc_reviewer.spec        # PyInstaller build spec
+```
+
+## When to restart
+
+| File changed | Action needed |
+|---|---|
+| `.py` files in `backend/` | Restart `python run_dev.py` |
+| `.js`, `.jsx`, `.css` in `frontend/src/` | Vite hot-reloads automatically |
+| `criteria.md` | No restart — reload via Settings → Criteria in the UI |
+| `models.yml` | Restart backend |
+| `.spec` or `build.bat` | Only affects `.exe` build, not dev mode |
+
+<Warning>
+  If you change a document parser (`pdf_parser.py`, `docx_parser.py`), already-uploaded documents are not automatically re-parsed. Use the **Reclassify** action in the UI, or re-upload the file to trigger a fresh parse.
+</Warning>
+
+## Adding new backend features
+
+- **New router**: add the file in `backend/routers/`, import and register it in `backend/main.py` with `app.include_router(...)`.
+- **New service**: add the file in `backend/services/`, import from the router that uses it.
+- **New database column**: add a `_migrate_*` function in `database.py` using `ALTER TABLE` and call it from `init_db()`. See [Database schema](/dev/database-schema) for the pattern.
+- **New bundled data file** (for the `.exe`): add it to the `datas` list in `doc_reviewer.spec`.

@@ -1,0 +1,353 @@
+---
+title: "Projects API — manage projects and product context"
+description: "REST endpoints for project management: create, list, update, delete projects, generate AI product context via LLM, and assign documents to projects."
+---
+
+The Projects API manages project records and their document assignments. Projects group documents for the same product and can carry an AI-generated `product_context` that is automatically included in LLM evaluation prompts. All endpoints are under the `/api/projects` prefix.
+
+## List projects
+
+```
+GET /api/projects/
+```
+
+Returns all projects ordered by creation date descending.
+
+```json Response
+[
+  {
+    "id": 3,
+    "name": "SIEM Admin Guide",
+    "has_context": true,
+    "context_generated_at": "2024-01-10T08:00:00",
+    "doc_count": 4,
+    "created_at": "2024-01-05T12:00:00"
+  }
+]
+```
+
+---
+
+## Create a project
+
+```
+POST /api/projects/
+```
+
+<ParamField body="name" type="string" required>
+  Project name. Must be non-empty.
+</ParamField>
+
+Returns the created project in the same shape as the list item above.
+
+`400` — empty name
+
+---
+
+## Get project details
+
+```
+GET /api/projects/{project_id}
+```
+
+Returns the project with full document list and evaluation statistics per document.
+
+<ParamField path="project_id" type="integer" required>
+  Project ID.
+</ParamField>
+
+```json Response
+{
+  "id": 3,
+  "name": "SIEM Admin Guide",
+  "product_context": "This product is a SIEM platform...",
+  "has_context": true,
+  "context_generated_at": "2024-01-10T08:00:00",
+  "created_at": "2024-01-05T12:00:00",
+  "documents": [
+    {
+      "id": 42,
+      "filename": "admin-guide.pdf",
+      "file_type": "pdf",
+      "doc_type": "Руководство администратора",
+      "uploaded_at": "2024-01-06T09:00:00",
+      "last_evaluated_at": "2024-01-15T10:30:00",
+      "total_instructions": 46,
+      "evaluated_count": 46
+    }
+  ]
+}
+```
+
+`404` — project not found
+
+---
+
+## Update a project
+
+```
+PATCH /api/projects/{project_id}
+```
+
+Rename the project or update the product context manually. Both fields are optional.
+
+<ParamField path="project_id" type="integer" required>
+  Project ID.
+</ParamField>
+
+<ParamField body="name" type="string">
+  New project name. Must be non-empty if provided.
+</ParamField>
+
+<ParamField body="product_context" type="string">
+  Replace the product context text. Setting this manually does not update `context_generated_at`.
+</ParamField>
+
+Returns the short project representation (same as list item).
+
+`400` — empty name  
+`404` — project not found
+
+---
+
+## Delete a project
+
+```
+DELETE /api/projects/{project_id}
+```
+
+Deletes the project. Documents in the project are **not** deleted — their `project_id` is set to `NULL` and they remain accessible without a project assignment.
+
+```json Response
+{"ok": true}
+```
+
+`404` — project not found
+
+---
+
+## Generate product context
+
+```
+POST /api/projects/{project_id}/generate-context
+```
+
+Generates a `product_context` summary by sending up to 60 `non-instruction` sections from the project's documents to the active LLM. The result is stored in `project.product_context` and included in all future LLM evaluation prompts for this project.
+
+<ParamField path="project_id" type="integer" required>
+  Project ID.
+</ParamField>
+
+```json Response
+{
+  "ok": true,
+  "product_context": "This product is a SIEM platform targeting enterprise security teams...",
+  "context_generated_at": "2024-01-10T08:00:00"
+}
+```
+
+`400` — no documents in project, or no non-instruction sections found  
+`404` — project not found  
+`502` — LLM error (body: `{"message": "...", "advice": "..."}`)
+
+---
+
+## Assign a document to a project
+
+```
+PATCH /api/projects/documents/{document_id}/assign
+```
+
+Moves a document into a project, or removes it from its current project.
+
+<ParamField path="document_id" type="integer" required>
+  Document ID.
+</ParamField>
+
+<ParamField body="project_id" type="integer">
+  Target project ID. Pass `null` to unassign the document from all projects.
+</ParamField>
+
+```json Response
+{"ok": true, "document_id": 42, "project_id": 3}
+```
+
+`404` — document or project not found
+
+---
+
+## Instructions API
+
+The Instructions API manages individual instruction (section) records — include/exclude from evaluation, set overrides, and bulk operations. All endpoints are under `/api/instructions`.
+
+### Get a single instruction
+
+```
+GET /api/instructions/{instruction_id}
+```
+
+Returns full data for one instruction including its evaluation color and overrides.
+
+```json Response
+{
+  "id": 101,
+  "document_id": 42,
+  "title": "Настройка подключения",
+  "content": "Чтобы настроить подключение:\n1. Откройте меню...",
+  "classification": "instruction",
+  "page_number": 12,
+  "section_path": "Глава 3 > Настройка подключения",
+  "include_in_evaluation": true,
+  "color": "yellow",
+  "overrides": {"criteria": {"2.3": true}}
+}
+```
+
+`404` — instruction not found
+
+---
+
+### Include or exclude from evaluation
+
+```
+PATCH /api/instructions/{instruction_id}/include
+```
+
+<ParamField body="include" type="boolean" required>
+  `true` to include in evaluation, `false` to exclude.
+</ParamField>
+
+```json Response
+{"ok": true, "include_in_evaluation": false}
+```
+
+---
+
+### Bulk include/exclude for a document
+
+```
+PATCH /api/instructions/document/{document_id}/include-all
+```
+
+<ParamField path="document_id" type="integer" required>
+  Document ID.
+</ParamField>
+
+<ParamField body="include" type="boolean" required>
+  `true` to include all, `false` to exclude all.
+</ParamField>
+
+<ParamField body="classification" type="string">
+  Optional filter. If provided, only sections with this classification are updated. Values: `instruction`, `possible`, `non-instruction`.
+</ParamField>
+
+```json Response
+{"ok": true, "updated": 34, "include": false}
+```
+
+---
+
+### Set a false-positive override
+
+```
+PATCH /api/instructions/{instruction_id}/override
+```
+
+Marks or unmarks a criterion (or the whole section) as a false positive. Overrides are preserved across re-evaluations.
+
+<ParamField body="type" type="string" required>
+  `"criteria"` to override a specific criterion, `"section"` to override the whole section rating.
+</ParamField>
+
+<ParamField body="criterion" type="string">
+  Required when `type` is `"criteria"`. The criterion ID string, e.g. `"2.3"`.
+</ParamField>
+
+<ParamField body="value" type="boolean" required>
+  `true` to mark as false positive, `false` to clear the override.
+</ParamField>
+
+```json Response
+{"ok": true, "overrides": {"criteria": {"2.3": true}}}
+```
+
+`400` — instruction not yet evaluated, or `criterion` missing for type=criteria  
+`404` — instruction not found
+
+---
+
+### List possible instructions
+
+```
+GET /api/instructions/possible
+```
+
+Returns all sections classified as `possible` across all documents, for bulk review.
+
+```json Response
+[
+  {
+    "id": 102,
+    "document_id": 42,
+    "title": "Обзор функций",
+    "classification": "possible",
+    "include_in_evaluation": true,
+    "color": null,
+    "overrides": {}
+  }
+]
+```
+
+---
+
+## Comparison Groups API
+
+Comparison groups (`/api/groups`) are named containers that hold snapshots for side-by-side comparison.
+
+### List groups
+
+```
+GET /api/groups/
+```
+
+```json Response
+[{"id": 1, "name": "Admin Guide v2", "created_at": "2024-01-01T00:00:00", "snapshot_count": 3}]
+```
+
+### Create a group
+
+```
+POST /api/groups/
+```
+
+<ParamField body="name" type="string" required>
+  Group name. Must be unique.
+</ParamField>
+
+Returns the created group. `409` — a group with that name already exists.
+
+### Rename a group
+
+```
+PATCH /api/groups/{group_id}
+```
+
+<ParamField body="name" type="string" required>
+  New name.
+</ParamField>
+
+### Delete a group
+
+```
+DELETE /api/groups/{group_id}
+```
+
+Deletes the group and all snapshots it contains (cascade delete). Returns `204 No Content`.
+
+### List snapshots in a group
+
+```
+GET /api/groups/{group_id}/snapshots
+```
+
+Returns all snapshots for the group ordered by creation date descending, including the full `data` payload for each snapshot.

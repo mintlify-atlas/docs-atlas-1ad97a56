@@ -1,0 +1,115 @@
+{
+  "projectType": "saas",
+  "projectName": "doc-reviewer",
+  "projectDescription": "A desktop application for technical writers that automatically classifies sections of technical documentation (PDF, DOCX, MD, TXT) as instructions, evaluates each instruction against quality criteria using LLM, and returns color-coded results with improvement recommendations.",
+  "theme": "luma",
+  "primaryColor": "#2563EB",
+  "lightColor": null,
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "User Guide",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Workflows",
+            "pages": [
+              "guides/projects",
+              "guides/uploading-documents",
+              "guides/reviewing-instructions",
+              "guides/evaluation"
+            ]
+          },
+          {
+            "group": "Results & Reporting",
+            "pages": [
+              "guides/results",
+              "guides/snapshots-comparison",
+              "guides/export"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "guides/llm-models",
+              "guides/criteria-sets"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Developer Reference",
+        "groups": [
+          {
+            "group": "Architecture",
+            "pages": [
+              "dev/architecture",
+              "dev/database-schema",
+              "dev/project-constraints"
+            ]
+          },
+          {
+            "group": "API Reference",
+            "pages": [
+              "dev/api-documents",
+              "dev/api-evaluation",
+              "dev/api-projects",
+              "dev/api-config"
+            ]
+          },
+          {
+            "group": "Development",
+            "pages": [
+              "dev/setup",
+              "dev/building-exe"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Automatic section classification using morphological analysis (pymorphy3) — detects deverbal nouns, purpose phrases, and numbered steps",
+    "LLM-powered quality evaluation with color-coded results: green / yellow / orange / red",
+    "Support for multiple document formats: PDF (PyMuPDF), DOCX, Markdown, TXT",
+    "Configurable evaluation criteria via Markdown files (criteria.md)",
+    "Project-based document organization with AI-generated product context",
+    "Snapshot system for tracking quality changes across document versions",
+    "Support for OpenAI-compatible APIs and Anthropic Claude",
+    "Manual override of false positives in evaluation results",
+    "Export to Excel (.xlsx) with color-coded evaluation results",
+    "Web document loading via URL using Playwright",
+    "Packaged as a standalone Windows .exe via PyInstaller"
+  ],
+  "publicApiSurface": [
+    "POST /api/documents/upload — upload a document file",
+    "GET /api/documents/ — list all documents",
+    "GET /api/documents/{id}/structure — get document section tree with classifications",
+    "POST /api/documents/{id}/reclassify — reclassify document sections",
+    "DELETE /api/documents/{id} — delete document",
+    "GET /api/evaluation/document/{id} — evaluate entire document via SSE stream",
+    "POST /api/evaluation/instruction/{id} — evaluate a single instruction",
+    "GET /api/evaluation/instruction/{id} — get evaluation result",
+    "DELETE /api/evaluation/document/{id} — reset document evaluation",
+    "GET /api/projects/ — list projects",
+    "POST /api/projects/ — create project",
+    "GET /api/projects/{id} — get project details",
+    "POST /api/projects/{id}/generate-context — generate product context via LLM",
+    "GET /api/snapshots/compare — compare two snapshots or snapshot vs current",
+    "POST /api/snapshots/document/{id} — create evaluation snapshot",
+    "GET /api/snapshots/document/{id}/export — export results as Excel",
+    "GET /api/config/models — list LLM models",
+    "POST /api/config/models — add LLM model",
+    "GET /api/config/criteria-sets — list criteria sets",
+    "POST /api/config/criteria-sets — create criteria set",
+    "PATCH /api/config/criteria-sets/{id}/activate — activate criteria set"
+  ]
+}

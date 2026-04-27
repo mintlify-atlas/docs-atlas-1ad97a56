@@ -1,0 +1,69 @@
+---
+title: "Upload and manage documents"
+description: "Upload PDF, DOCX, Markdown, and TXT files to doc-reviewer. Understand how sections are parsed, classified, and prepared for evaluation."
+---
+
+doc-reviewer parses uploaded documents into a flat list of sections, each with a title, content, page number, and section path. Sections are immediately classified as instructions, possible instructions, or non-instructions after upload — no additional steps required.
+
+## Supported formats
+
+| Format | Extension | Parser |
+|--------|-----------|--------|
+| PDF | `.pdf` | PyMuPDF — extracts text and structure from headings |
+| Word document | `.docx` | python-docx — preserves heading levels |
+| Markdown | `.md` | Custom parser — uses heading levels |
+| Plain text | `.txt` | Custom parser — uses heading levels |
+
+<Note>
+  Scanned PDFs (image-only) are not supported. The document must contain selectable text.
+</Note>
+
+## Upload a document
+
+<Steps>
+  <Step title="Select a project">
+    Open the project you want to add the document to on the **Projects** page.
+  </Step>
+  <Step title="Click Upload document">
+    Click the **Upload document** button and select your file.
+  </Step>
+  <Step title="Handle filename conflicts">
+    If a document with the same filename already exists, doc-reviewer asks whether to:
+    - **Replace** the existing document — the old file and all its evaluations are deleted and replaced with the new file
+    - **Cancel** — keep the existing document unchanged
+  </Step>
+  <Step title="Review parsing results">
+    After upload, doc-reviewer shows the number of sections found and the classification breakdown (instruction / possible / non-instruction). Navigate to **Evaluation** to see the full section tree.
+  </Step>
+</Steps>
+
+## Document types
+
+You can assign a document type to help organize your work. Available types:
+
+- Руководство по развёртыванию (Deployment guide)
+- Руководство пользователя (User guide)
+- Руководство администратора (Administrator guide)
+- Справочник по настройке источников (Source configuration reference)
+- Справочник по PDQL (PDQL reference)
+
+Set the document type from the document header in the **Evaluation** view by clicking the type dropdown.
+
+## Re-run classification
+
+If you have updated the classification logic or want to re-check section classifications without re-uploading the file, use the **Reclassify** action on the document. This re-runs the morphological classifier on all sections and updates their classification labels. Existing evaluations are not affected.
+
+## Delete a document
+
+To delete a document, open it in the **Evaluation** view and use the delete action in the document header. This removes:
+- The uploaded file from disk
+- All section (instruction) records
+- All evaluation results for those sections
+
+<Warning>
+  Deleting a document cannot be undone. Make sure you have exported any evaluation results you want to keep before deleting.
+</Warning>
+
+## Upload via URL
+
+doc-reviewer can also fetch a web page by URL and convert it to a document for evaluation. Use the URL upload option to provide a web address. The content is fetched using a headless browser (Playwright) and converted to Markdown.

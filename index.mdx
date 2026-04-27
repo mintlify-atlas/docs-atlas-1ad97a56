@@ -1,133 +1,61 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
-icon: 'star'
+title: "doc-reviewer: LLM-powered documentation quality review"
+description: "doc-reviewer classifies instruction sections in technical docs and scores each with an LLM — color-coded quality ratings, fix recommendations, and Excel export."
 ---
 
-## Setting up
+doc-reviewer is a desktop application for technical writers working on complex security and enterprise products. It loads your documents (PDF, DOCX, Markdown, TXT), automatically identifies instruction sections using morphological analysis, and evaluates each instruction against a configurable set of quality criteria using an LLM — returning color-coded results and actionable recommendations.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quick start" icon="rocket" href="/quickstart">
+    Upload your first document and run an evaluation in under five minutes.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Installation" icon="download" href="/installation">
+    Download and run the Windows .exe — no Python or dependencies required.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Projects & documents" icon="folder-open" href="/guides/projects">
+    Organize documents by product and generate AI product context for better evaluations.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Configure LLM models" icon="sliders" href="/guides/llm-models">
+    Connect your OpenAI-compatible API or Anthropic Claude account.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## How it works
 
-Everything you need to create world-class documentation.
+doc-reviewer follows a four-step workflow: upload documents, classify sections, evaluate instructions, and act on results.
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+<Steps>
+  <Step title="Upload your documentation">
+    Load PDF, DOCX, Markdown, or plain text files. doc-reviewer parses the document structure and extracts all sections automatically.
+  </Step>
+  <Step title="Review section classifications">
+    Each section is automatically classified as an **instruction**, **possible instruction**, or **non-instruction** using linguistic analysis. You can adjust classifications manually before evaluation.
+  </Step>
+  <Step title="Run LLM evaluation">
+    doc-reviewer sends each instruction to your configured LLM and evaluates it against your quality criteria. Results are color-coded: green (good), yellow (minor issues), orange (problems), red (critical).
+  </Step>
+  <Step title="Act on recommendations">
+    Review per-criterion results and specific recommendations for each instruction. Export results to Excel or save snapshots to track quality changes over time.
+  </Step>
+</Steps>
 
-## Make your content agent ready
+## Key features
 
-Make your docs work for humans and AI agents alike.
+<CardGroup cols={2}>
+  <Card title="Automatic classification" icon="magnifying-glass">
+    Identifies instructions using deverbal nouns, purpose phrases, and numbered steps — no manual tagging needed.
+  </Card>
+  <Card title="Configurable criteria" icon="list-check">
+    Evaluation criteria are stored as Markdown. Edit the default set or create your own criteria sets for different document types.
+  </Card>
+  <Card title="Snapshot comparison" icon="code-compare">
+    Save evaluation results as named snapshots and compare them across document versions to track documentation quality over time.
+  </Card>
+  <Card title="Excel export" icon="file-excel">
+    Export all evaluation results to a color-coded .xlsx file for sharing with the team or tracking in external tools.
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Prompt component"
-    icon="robot"
-    href="/agent-ready/prompt"
-  >
-    Embed shareable AI prompts readers can copy or open in Cursor.
-  </Card>
-  <Card
-    title="Visibility"
-    icon="eye"
-    href="/agent-ready/visibility"
-  >
-    Show different content to humans and agents reading your docs.
-  </Card>
-  <Card
-    title="Contextual menu"
-    icon="bolt"
-    href="/agent-ready/contextual"
-  >
-    Give readers one-click access to Claude, ChatGPT, Cursor, and more.
-  </Card>
-  <Card
-    title="AI coding tools"
-    icon="wand-magic-sparkles"
-    href="/ai-tools/claude-code"
-  >
-    Set up Claude Code, Cursor, or Windsurf with Mintlify's skill.
-  </Card>
-</Columns>
-
-## Need inspiration?
-
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Note>
+  doc-reviewer is distributed as a standalone Windows executable. No Python installation or server setup is required to run it.
+</Note>

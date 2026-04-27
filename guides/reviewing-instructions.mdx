@@ -1,0 +1,69 @@
+---
+title: "Review and manage instruction classifications"
+description: "Understand how doc-reviewer classifies document sections as instructions, and learn to adjust classifications and control which sections are evaluated."
+---
+
+Before running an LLM evaluation, doc-reviewer classifies every section in your document to identify which ones are procedural instructions. Understanding how this classification works helps you get accurate evaluation results.
+
+## How classification works
+
+doc-reviewer uses three linguistic signals to identify instructions. Each section is checked for all three:
+
+<CardGroup cols={2}>
+  <Card title="Deverbal noun in heading" icon="heading">
+    The section title contains a word derived from a verb — for example, "Настройка подключения" (Configuring a connection), "Добавление пользователя" (Adding a user). These noun forms are characteristic of instruction headings in Russian technical documentation.
+  </Card>
+  <Card title="Purpose phrase" icon="bullseye">
+    The section body contains a phrase starting with "Чтобы..." (To...) followed by a colon — the standard lead-in for a procedural instruction in Russian documentation style.
+  </Card>
+  <Card title="Numbered steps" icon="list-ol">
+    The section body contains a numbered list starting from "1." or "1)" — indicating a step-by-step procedure.
+  </Card>
+</CardGroup>
+
+**Classification rules:**
+- All 3 signals present → **Instruction** (high confidence)
+- 1 or 2 signals present → **Possible** (review recommended)
+- 0 signals → **Non-instruction**
+
+Some section types are always classified as non-instruction regardless of content:
+- Sections titled "Условные обозначения" (Legend/symbols)
+- Sections titled "Другие источники информации" (Other information sources)
+- Sections starting with "Содержание" (Table of contents)
+
+## The document tree
+
+Navigate to **Evaluation** and select a document to see the section tree. Each section shows:
+
+- Section title and page number
+- Classification badge: **Instruction**, **Possible**, or **Non-instruction**
+- Inclusion toggle — whether the section will be included in the next evaluation run
+- Evaluation result color (if already evaluated)
+
+## Adjust classifications manually
+
+If the automatic classification is incorrect for a section, you can change it manually:
+
+1. Click on the section in the document tree
+2. Use the classification selector to change it to **Instruction**, **Possible**, or **Non-instruction**
+
+<Tip>
+  If you notice many sections are being misclassified in a particular document, check that the document's headings follow standard Russian technical writing conventions. Documents with non-standard heading formats may need manual classification adjustments.
+</Tip>
+
+## Include or exclude sections from evaluation
+
+All sections classified as **Instruction** or **Possible** are included in evaluation by default. You can exclude individual sections using the toggle next to each section in the document tree.
+
+Excluded sections are skipped during evaluation — they don't consume LLM API calls and don't appear in results.
+
+**Non-instruction** sections are never sent for evaluation, regardless of their inclusion toggle state.
+
+## Override false positives
+
+After evaluation, if a criterion is flagged but you believe it was incorrectly assessed, use the **override** toggle next to that criterion in the evaluation detail panel. Override marks are:
+- Displayed in the results view so you can distinguish manual overrides from automatic results
+- Preserved when you re-evaluate the instruction — they won't be reset
+- Included in exported Excel files
+
+Overrides do not change the color score — they are annotation markers only.

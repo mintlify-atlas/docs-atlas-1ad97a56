@@ -1,0 +1,92 @@
+---
+title: "Configure LLM models for evaluation"
+description: "Add and manage LLM model configurations in doc-reviewer — connect OpenAI-compatible endpoints, Anthropic Claude, or a local model server."
+---
+
+doc-reviewer sends evaluation requests to an external LLM API. You configure which API to use in **Settings → Models**. You can add multiple model configurations and switch between them at any time — only one model is active at a time.
+
+## Add a model
+
+<Steps>
+  <Step title="Open Settings">
+    Click **Settings** in the sidebar, then select the **Models** tab.
+  </Step>
+  <Step title="Click Add model">
+    Click the **Add model** button.
+  </Step>
+  <Step title="Fill in the model details">
+    Enter the following fields:
+
+    | Field | Description |
+    |-------|-------------|
+    | **Model ID** | The model identifier to send in API requests (e.g., `gpt-4o`, `claude-3-5-sonnet-20241022`) |
+    | **Display name** | A friendly name shown in the UI |
+    | **Provider** | `openai` for OpenAI-compatible APIs, `anthropic` for Anthropic |
+    | **Base URL** | The API base URL (e.g., `https://api.openai.com/v1`) |
+    | **Requires API key** | Enable if the endpoint requires authentication |
+    | **API key** | Your API key (stored locally, never sent to the frontend) |
+  </Step>
+  <Step title="Set as active">
+    After saving, click **Set as active** to use this model for evaluations.
+  </Step>
+</Steps>
+
+## Provider-specific configuration
+
+<Tabs>
+  <Tab title="OpenAI / compatible">
+    OpenAI and compatible APIs (Azure OpenAI, Ollama, self-hosted vLLM, etc.) use bearer token authentication:
+
+    - **Provider**: `openai`
+    - **Base URL**: `https://api.openai.com/v1` (or your custom endpoint)
+    - **API key**: Your OpenAI API key starting with `sk-...`
+
+    Requests use the format: `Authorization: Bearer {api_key}`
+
+    The request payload includes `temperature: 0.1` and `max_tokens: 1500`.
+  </Tab>
+  <Tab title="Anthropic">
+    Anthropic Claude uses a different authentication header:
+
+    - **Provider**: `anthropic`
+    - **Base URL**: `https://api.anthropic.com`
+    - **Model ID**: e.g. `claude-3-5-sonnet-20241022`
+    - **API key**: Your Anthropic API key
+
+    Requests use `x-api-key` and `anthropic-version: 2023-06-01` headers.
+  </Tab>
+  <Tab title="Local model">
+    For locally-hosted models (Ollama, LM Studio):
+
+    - **Provider**: `openai` (most local servers use OpenAI-compatible API)
+    - **Base URL**: `http://localhost:11434/v1` (Ollama) or your server address
+    - **Requires API key**: Disable if the server doesn't require a key
+
+    <Tip>
+      doc-reviewer auto-detects your system proxy settings. If you're behind a corporate proxy, requests to local endpoints may be routed incorrectly. Configure your proxy to bypass localhost addresses.
+    </Tip>
+  </Tab>
+</Tabs>
+
+## Retry and timeout behavior
+
+doc-reviewer retries failed LLM requests automatically:
+
+- **Max retries**: 3 attempts per instruction
+- **Retry delay**: 2 seconds (×attempt number)
+- **Request timeout**: 120 seconds per request
+- **Instruction timeout**: 180 seconds total per instruction
+
+Retries are triggered by connection errors, timeouts, and HTTP 5xx responses. HTTP 401 (invalid key) and HTTP 429 (rate limit) are not retried — they return an error immediately.
+
+## Manage models
+
+**Switch active model** — click **Set as active** on any model. The previously active model is deactivated. Switching the active model takes effect on the next evaluation run.
+
+**Edit model** — update any field including the API key. The model ID cannot be changed after creation — delete and re-add the model if you need to change the ID.
+
+**Delete model** — removes the model configuration. If you delete the active model, the first remaining model becomes active automatically.
+
+<Note>
+  API keys are stored in the local SQLite database. They are never transmitted to the frontend UI — the settings page only shows whether a key has been configured, not the key value itself.
+</Note>

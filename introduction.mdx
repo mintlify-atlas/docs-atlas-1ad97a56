@@ -1,0 +1,56 @@
+---
+title: "What is doc-reviewer?"
+description: "doc-reviewer classifies doc sections as instructions and scores each against quality criteria using LLM, returning color-coded ratings and fix recommendations."
+---
+
+doc-reviewer is a Windows desktop application designed for technical writers who work on complex enterprise and security products. It automates the quality review of procedural documentation: load your files, let the tool identify all instruction sections automatically, and get per-instruction quality scores with actionable recommendations from an LLM.
+
+## Who it's for
+
+doc-reviewer is built for technical writers who:
+
+- Document complex products with many procedural instructions (user guides, admin manuals, deployment guides)
+- Need to ensure consistency and completeness across large document sets
+- Want to track documentation quality changes between product versions
+- Work with Russian-language technical documentation (the classifier is optimized for Russian morphology)
+
+## What it evaluates
+
+Every instruction is evaluated against a configurable set of criteria. The default criteria cover:
+
+<CardGroup cols={2}>
+  <Card title="Structure" icon="layer-group">
+    Heading format (deverbal noun), title phrase ("Чтобы..."), logical completeness.
+  </Card>
+  <Card title="Prerequisites" icon="circle-check">
+    Goal and context in introductory text, role/permission requirements, warnings for irreversible actions.
+  </Card>
+  <Card title="Steps" icon="list-ol">
+    One action per step, named UI elements, parameters and commands with examples, intermediate results.
+  </Card>
+  <Card title="Outcome & troubleshooting" icon="flag-checkered">
+    Optional: final result description and error handling sections if present.
+  </Card>
+</CardGroup>
+
+## Color-coded results
+
+Each evaluated instruction receives a color rating:
+
+| Color | Meaning | Criteria |
+|-------|---------|----------|
+| 🟢 Green | Good | No errors, at most one warning |
+| 🟡 Yellow | Minor issues | Warnings present, at most one error |
+| 🟠 Orange | Problems | 2–3 errors |
+| 🔴 Red | Critical | 4 or more errors |
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Install doc-reviewer" icon="download" href="/installation">
+    Get the Windows executable and start the application.
+  </Card>
+  <Card title="Quick start" icon="rocket" href="/quickstart">
+    Upload your first document and run an evaluation.
+  </Card>
+</CardGroup>

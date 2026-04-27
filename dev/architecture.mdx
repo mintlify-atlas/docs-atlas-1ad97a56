@@ -1,0 +1,205 @@
+---
+title: "doc-reviewer system architecture overview"
+description: "doc-reviewer internals: FastAPI, React SPA, SQLite, PyInstaller — SSE streaming, frozen-exe path handling, and the document section classification pipeline."
+---
+
+doc-reviewer is a self-contained desktop application. The backend (FastAPI + Python) serves both the REST API and the compiled React frontend as static files. Everything runs locally — no cloud services required except LLM API calls.
+
+## System overview
+
+```mermaid
+graph TD
+    User["Browser (localhost:8000)"]
+    SPA["React 18 SPA\n(Vite build, static files)"]
+    FastAPI["FastAPI app\n(backend/main.py)"]
+    Routers["Routers\n(/api/documents, /api/evaluation,\n/api/instructions, /api/snapshots,\n/api/groups, /api/config,\n/api/web, /api/projects)"]
+    Services["Services\ndetector · evaluator · context_generator\nplaywright_fetch · parsers"]
+    DB["SQLite\n(data/db.sqlite)"]
+    LLM["LLM API\n(OpenAI-compatible / Anthropic)"]
+
+    User -->|"HTTP / SSE"| FastAPI
+    FastAPI -->|"serves /assets + SPA fallback"| SPA
+    FastAPI --> Routers
+    Routers --> Services
+    Services --> DB
+    Services -->|"HTTPS (sync httpx)"| LLM
+```
+
+## Frontend serving
+
+The React SPA is built with Vite into a `dist/` directory and served directly by FastAPI. There is no separate Node.js server in production.
+
+FastAPI mounts the static `assets/` bundle and falls back to `index.html` for every unmatched route, which allows React Router to handle client-side navigation:
+
+```python
+# backend/main.py (simplified)
+app.mount("/assets", StaticFiles(directory=os.path.join(FRONTEND_DIST, "assets")), name="assets")
+
+@app.get("/{full_path:path}")
+def serve_spa(full_path: str):
+    index = os.path.join(FRONTEND_DIST, "index.html")
+    return FileResponse(index)
+```
+
+<Note>
+  In development, the Vite dev server runs separately on port 5173 and proxies `/api` requests to the FastAPI backend on port 8000.
+</Note>
+
+## Backend modules
+
+<AccordionGroup>
+  <Accordion title="main.py — application entry point">
+    Creates the FastAPI app and wires everything together. Key responsibilities:
+
+    - Runs `init_db()` at startup using FastAPI's `lifespan` context manager
+    - Registers all API routers under the `/api` prefix
+    - Mounts the compiled React frontend as static files
+    - Provides the SPA fallback route for client-side routing
+
+    ```python
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        init_db()
+        yield
+
+    app = FastAPI(lifespan=lifespan)
+    ```
+  </Accordion>
+
+  <Accordion title="database.py — schema and migrations">
+    Defines all SQLAlchemy models and the `init_db()` function. Because the app uses SQLite without Alembic, all schema migrations are written manually as `_migrate_*` helper functions called from `init_db()`. See [Database schema](/dev/database-schema) for details.
+  </Accordion>
+
+  <Accordion title="routers/ — API endpoints">
+    Each router file maps to a resource and is registered under `/api/{resource}`:
+
+    | Router file | Prefix | Responsibility |
+    |---|---|---|
+    | `documents.py` | `/api/documents` | Upload, list, delete documents; trigger parsing and classification |
+    | `evaluation.py` | `/api/evaluation` | Run LLM evaluation; stream results via SSE |
+    | `instructions.py` | `/api/instructions` | CRUD for instruction sections; classification overrides |
+    | `snapshots.py` | `/api/snapshots` | Snapshot CRUD and comparison |
+    | `groups.py` | `/api/groups` | Product group management |
+    | `config.py` | `/api/config` | LLM model and criteria set configuration |
+    | `web.py` | `/api/web` | URL-based document fetch via Playwright |
+    | `projects.py` | `/api/projects` | Project management; context generation |
+  </Accordion>
+
+  <Accordion title="services/ — business logic">
+    | Service | Responsibility |
+    |---|---|
+    | `detector.py` | Morphological classifier — labels each section as `instruction`, `possible`, or `non-instruction` |
+    | `evaluator.py` | Sends instruction content to the LLM; parses the response into `criteria_results` and `recommendations` |
+    | `context_generator.py` | Generates a `product_context` summary for a project using the LLM |
+    | `playwright_fetch.py` | Fetches a URL with a headless browser and converts the page to Markdown |
+    | `parser/` | Format-specific parsers: `pdf_parser.py` (PyMuPDF), `docx_parser.py` (python-docx), `md_parser.py`, `txt_parser.py` |
+  </Accordion>
+</AccordionGroup>
+
+## LLM evaluation flow
+
+The evaluation endpoint streams results to the browser using [Server-Sent Events (SSE)](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events). The flow for a single document evaluation:
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Router as evaluation.py (router)
+    participant Evaluator as evaluator.py (service)
+    participant LLM as LLM API
+
+    Browser->>Router: GET /api/evaluation/stream/{doc_id}
+    Router->>Router: Start background thread (heartbeat)
+    loop For each instruction
+        Router->>Evaluator: evaluate_instruction(instruction, model, criteria)
+        Evaluator->>LLM: POST /v1/chat/completions (sync httpx)
+        LLM-->>Evaluator: JSON response
+        Evaluator-->>Router: EvaluationResult
+        Router-->>Browser: SSE event: {instruction_id, result}
+    end
+    Router-->>Browser: SSE event: {type: "done"}
+```
+
+The router uses **sync `httpx`** (not `async`) for LLM calls. This is intentional: sync execution runs in a thread pool, which allows a separate heartbeat thread to write SSE keepalive events to the response stream without being blocked by the LLM call. Do not convert these calls to `async httpx`. See [Project constraints](/dev/project-constraints#sync-httpx-in-routers) for the full explanation.
+
+## Section classification pipeline
+
+When a document is uploaded, it goes through a multi-stage pipeline before any evaluation can run:
+
+<Steps>
+  <Step title="File saved">
+    The uploaded file is stored at `BASE_DIR/data/uploads/{filename}`.
+  </Step>
+  <Step title="Parser runs">
+    The appropriate parser (`pdf_parser`, `docx_parser`, `md_parser`, or `txt_parser`) extracts sections. Each section has: `title`, `content`, `page_number`, `level`, `section_path`.
+  </Step>
+  <Step title="Detector classifies sections">
+    `detector.py` runs morphological analysis on each section title and content. It assigns one of three labels:
+    - `instruction` — clearly a procedural instruction
+    - `possible` — may be an instruction, needs human review
+    - `non-instruction` — background text, reference material, etc.
+  </Step>
+  <Step title="Sections saved to DB">
+    Each section is saved as an `Instruction` record linked to the parent `Document`. The `classification` field stores the label.
+  </Step>
+  <Step title="Evaluation (separate action)">
+    Only sections with `classification IN ('instruction', 'possible')` are eligible for LLM evaluation. Non-instructions are never sent to the LLM.
+  </Step>
+</Steps>
+
+## PyInstaller packaging and path resolution
+
+The application is packaged into a single Windows `.exe` using PyInstaller. This changes how Python resolves file paths — `__file__` is unreliable inside a frozen executable.
+
+All services use a shared `BASE_DIR` computed at import time:
+
+```python
+import sys
+from pathlib import Path
+
+if getattr(sys, "frozen", False):
+    # Running as a PyInstaller .exe
+    BASE_DIR = Path(sys.executable).parent
+else:
+    # Running from source (development)
+    BASE_DIR = Path(__file__).parent.parent  # project root
+```
+
+`BASE_DIR` is then used for all data paths:
+
+```python
+DB_PATH = BASE_DIR / "data" / "db.sqlite"
+UPLOADS_DIR = BASE_DIR / "data" / "uploads"
+```
+
+PyInstaller bundles data files (like the compiled frontend and `criteria.md`) into a temporary `_MEIPASS` directory at runtime. The `_find_criteria()` helper in `evaluator.py` checks three locations in priority order:
+
+```python
+def _find_criteria() -> Path | None:
+    candidates = [
+        BASE_DIR / "criteria.md",                          # next to .exe (highest priority)
+        Path(getattr(sys, "_MEIPASS", "")) / "criteria.md", # bundled in .exe
+        Path(__file__).parent.parent / "criteria.md",       # project root (dev)
+    ]
+    return next((p for p in candidates if p.exists()), None)
+```
+
+## Development vs production
+
+| Aspect | Development | Production (.exe) |
+|---|---|---|
+| Frontend | Vite dev server on port 5173; `/api` proxied to FastAPI | Compiled `dist/` served by FastAPI from `_MEIPASS` |
+| Database | `<project_root>/data/db.sqlite` | `<exe_dir>/data/db.sqlite` |
+| Uploads | `<project_root>/data/uploads/` | `<exe_dir>/data/uploads/` |
+| `criteria.md` | Project root | Next to `.exe` (overrides bundled copy) |
+| `sys.frozen` | `False` | `True` |
+| LLM calls | Configured via UI, stored in SQLite | Same |
+
+To run in development:
+
+```bash
+# Terminal 1 — backend
+python run_dev.py
+
+# Terminal 2 — frontend
+cd frontend && npm run dev
+```

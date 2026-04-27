@@ -1,0 +1,269 @@
+---
+title: "Documents API — upload, list, parse, delete"
+description: "REST endpoints for documents in doc-reviewer: upload files or URLs, list documents, get section structure, reclassify, set document type, and delete."
+---
+
+The Documents API handles uploading files, retrieving the parsed section tree, managing document metadata, and deleting documents. All endpoints are under the `/api/documents` prefix.
+
+## Upload a document
+
+```
+POST /api/documents/upload
+```
+
+Uploads a file and immediately parses its section structure. Each section is classified as `instruction`, `possible`, or `non-instruction`.
+
+**Request:** `multipart/form-data`
+
+<ParamField body="file" type="file" required>
+  The document to upload. Allowed extensions: `.pdf`, `.docx`, `.md`, `.txt`.
+</ParamField>
+
+<ParamField query="project_id" type="integer">
+  Assign the document to a project on upload. Optional.
+</ParamField>
+
+**Responses:**
+
+`200 OK` — success or conflict:
+
+```json Success
+{
+  "conflict": false,
+  "id": 42,
+  "filename": "admin-guide.pdf",
+  "file_type": "pdf",
+  "sections_count": 87,
+  "classification": {
+    "instruction": 34,
+    "possible": 12,
+    "non-instruction": 41
+  }
+}
+```
+
+```json Conflict (filename already exists)
+{
+  "conflict": true,
+  "existing_id": 17,
+  "filename": "admin-guide.pdf"
+}
+```
+
+When a conflict is returned, the frontend prompts the user to replace or cancel. To replace, call `POST /api/documents/upload/replace/{existing_id}`.
+
+`400` — unsupported file extension  
+`422` — parse error (file could not be read)
+
+---
+
+## Replace an existing document
+
+```
+POST /api/documents/upload/replace/{document_id}
+```
+
+Deletes the existing document (including its file, instructions, and evaluations) and uploads the new file in its place.
+
+<ParamField path="document_id" type="integer" required>
+  ID of the document to replace.
+</ParamField>
+
+<ParamField body="file" type="file" required>
+  New file. Must have one of the allowed extensions.
+</ParamField>
+
+<ParamField query="project_id" type="integer">
+  Override the project assignment. If omitted, the original document's project is preserved.
+</ParamField>
+
+Returns the same response shape as `POST /api/documents/upload` with `"conflict": false`.
+
+---
+
+## List all documents
+
+```
+GET /api/documents/
+```
+
+Returns all uploaded documents, ordered by upload date descending.
+
+```json Response
+[
+  {
+    "id": 42,
+    "filename": "admin-guide.pdf",
+    "file_type": "pdf",
+    "doc_type": "Руководство администратора",
+    "uploaded_at": "2024-01-15T09:00:00",
+    "last_evaluated_at": "2024-01-15T10:30:00"
+  }
+]
+```
+
+---
+
+## Get document structure
+
+```
+GET /api/documents/{document_id}/structure
+```
+
+Returns the full section tree for a document with classification, evaluation status, and evaluation results.
+
+<ParamField path="document_id" type="integer" required>
+  Document ID.
+</ParamField>
+
+```json Response
+{
+  "document": {
+    "id": 42,
+    "filename": "admin-guide.pdf",
+    "file_type": "pdf",
+    "doc_type": "Руководство администратора",
+    "doc_types": ["Руководство по развёртыванию", "Руководство пользователя", "..."],
+    "project_id": 3
+  },
+  "sections": [
+    {
+      "id": 101,
+      "title": "Настройка подключения",
+      "content": "Чтобы настроить подключение:\n1. Откройте меню...",
+      "level": 2,
+      "page_number": 12,
+      "section_path": "Глава 3 > Настройка подключения",
+      "classification": "instruction",
+      "include_in_evaluation": true,
+      "has_evaluation": true,
+      "color": "yellow",
+      "criteria_results": {"1.1": "ok", "2.3": "warning"},
+      "recommendations": [{"criterion": "2.3", "text": "..."}],
+      "overrides": {}
+    }
+  ]
+}
+```
+
+---
+
+## Set document type
+
+```
+PATCH /api/documents/{document_id}/type
+```
+
+<ParamField path="document_id" type="integer" required>
+  Document ID.
+</ParamField>
+
+<ParamField body="doc_type" type="string" required>
+  One of the allowed document type values: `Руководство по развёртыванию`, `Руководство пользователя`, `Руководство администратора`, `Справочник по настройке источников`, `Справочник по PDQL`.
+</ParamField>
+
+```json Response
+{"ok": true, "doc_type": "Руководство администратора"}
+```
+
+---
+
+## Re-run section classification
+
+```
+POST /api/documents/{document_id}/reclassify
+```
+
+Reruns the morphological classifier on all sections without re-parsing the file. Existing evaluations are not affected.
+
+```json Response
+{
+  "ok": true,
+  "classification": {
+    "instruction": 34,
+    "possible": 12,
+    "non-instruction": 41
+  }
+}
+```
+
+---
+
+## Delete a document
+
+```
+DELETE /api/documents/{document_id}
+```
+
+Removes the document file from disk and deletes the document record, all instruction records, and all evaluation records (cascade delete).
+
+```json Response
+{"ok": true}
+```
+
+`404` — document not found
+
+---
+
+## Create document from URL
+
+```
+POST /api/documents/from-url
+```
+
+Fetches a web page using a headless browser (Playwright), extracts instruction sections from the page content, and creates a new document. Requires Playwright to be installed.
+
+<ParamField body="url" type="string" required>
+  Full URL starting with `http://` or `https://`.
+</ParamField>
+
+<ParamField body="project_id" type="integer">
+  Assign the document to a project. Optional.
+</ParamField>
+
+```json Response
+{
+  "id": 43,
+  "filename": "https://example.com/docs/setup",
+  "file_type": "web",
+  "title": "Setup Guide",
+  "sections_count": 12
+}
+```
+
+`400` — URL doesn't start with http:// or https://  
+`422` — Page could not be fetched or no instructions extracted
+
+<Note>
+  If a document with the same URL already exists, it is deleted and replaced with a fresh fetch.
+</Note>
+
+---
+
+## Add URL content to existing document
+
+```
+POST /api/documents/{document_id}/add-url
+```
+
+Fetches a URL and appends the extracted instruction sections to an existing document. Useful for combining multiple web pages into one document.
+
+<ParamField path="document_id" type="integer" required>
+  Document ID to append content to.
+</ParamField>
+
+<ParamField body="url" type="string" required>
+  Full URL starting with `http://` or `https://`.
+</ParamField>
+
+```json Response
+{
+  "id": 43,
+  "added": 8,
+  "title": "Additional Setup Steps"
+}
+```
+
+`400` — Invalid URL  
+`404` — Document not found  
+`422` — Page could not be fetched or no instructions extracted

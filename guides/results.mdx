@@ -1,0 +1,65 @@
+---
+title: "Read and interpret evaluation results"
+description: "Understand the per-criterion scores, color ratings, and LLM recommendations that doc-reviewer produces for each evaluated instruction."
+---
+
+After running an evaluation, doc-reviewer produces a structured result for every instruction: a color rating, per-criterion scores, and specific recommendations for any criteria that failed. This page explains how to read and act on those results.
+
+## Evaluation result overview
+
+Open the **Evaluation** view and select a document. Each instruction in the document tree shows:
+
+- A **color badge** — the overall quality rating for that instruction
+- An **evaluation timestamp** and **model name** — when the instruction was last evaluated and with which model
+
+Click any instruction to open the detail panel on the right.
+
+## Color ratings
+
+The color rating is computed from the number of criteria marked as `error` in the LLM response:
+
+| Color | Label | Condition |
+|-------|-------|-----------|
+| 🟢 Green | Good | No errors, at most 1 warning |
+| 🟡 Yellow | Minor issues | At most 1 error |
+| 🟠 Orange | Problems | 2–3 errors |
+| 🔴 Red | Critical | 4 or more errors |
+
+A warning means a criterion is partially met. An error means it is not met.
+
+## Per-criterion results
+
+The detail panel shows a result for every criterion in your active criteria set:
+
+- **ok** — criterion fully met
+- **warning** — criterion partially met, with a recommendation
+- **error** — criterion not met, with a recommendation
+
+Criteria are grouped by section (0. Structure, 1. Introductory text, 2. Steps, 3. Result, 4. Troubleshooting). Optional criteria (3.1 and 4.1) are evaluated only if the corresponding section exists in the instruction.
+
+## Recommendations
+
+For every criterion with a `warning` or `error` result, the LLM provides:
+
+- **Problem description** — what is missing or incorrect
+- **Example** (optional) — a concrete example of how the criterion should be met
+
+Recommendations are shown below the criterion grid in the detail panel, identified by criterion ID (for example, `[2.3]`).
+
+## Overriding false positives
+
+If you believe a criterion result is incorrect — for example, the LLM flagged an element that is actually present — you can mark it as a false positive using the override toggle next to that criterion.
+
+<Note>
+  Overrides are annotation markers only. They do not change the color score, but they are visible in the results view and included in Excel exports so reviewers can distinguish manual judgments from automatic results.
+</Note>
+
+Overrides are preserved when you re-evaluate the instruction. To clear an override, toggle it off.
+
+## Summary statistics
+
+At the top of the evaluation view, a summary bar shows the color distribution across all evaluated instructions in the document:
+- Total count of green / yellow / orange / red instructions
+- Number of unevaluated instructions
+
+Use the summary to quickly assess the overall documentation quality and decide where to focus improvement efforts.

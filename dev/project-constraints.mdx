@@ -1,0 +1,194 @@
+---
+title: "Architectural constraints and invariants"
+description: "Must-follow rules for doc-reviewer: manual SQLite migrations, PyInstaller paths, sync httpx for SSE, API key security, and evaluation override preservation."
+---
+
+doc-reviewer has several architectural constraints that must not be changed without deliberate discussion. This page documents each one, explains the reason, and gives concrete guidance on what is and isn't allowed.
+
+## SQLite without Alembic
+
+**Rule:** Do not add Alembic or any other migration framework. Write all schema changes as manual `ALTER TABLE` statements in `database.py`.
+
+**Why:** Alembic requires a migration environment and generates Python files that reference the project as a package — this is incompatible with PyInstaller's single-file packaging, which bundles everything into a `_MEIPASS` temp directory at runtime.
+
+**How to add a new column:**
+
+```python database.py
+def _migrate_add_my_column():
+    """Adds my_column to the foo table if not present."""
+    with engine.connect() as conn:
+        columns = [row[1] for row in conn.execute(
+            text("PRAGMA table_info(foo)")
+        )]
+        if "my_column" not in columns:
+            conn.execute(text(
+                "ALTER TABLE foo ADD COLUMN my_column TEXT"
+            ))
+            conn.commit()
+            log.info("Migration: added my_column to foo")
+```
+
+Then call the function from `init_db()`:
+
+```python database.py
+def init_db():
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    Base.metadata.create_all(bind=engine)
+    _migrate_models_from_yml()
+    _migrate_criteria_from_file()
+    _migrate_add_project_column()
+    _migrate_create_default_project()
+    _migrate_add_my_column()   # ← add your migration here
+```
+
+Each migration must be idempotent — calling it multiple times must be safe.
+
+## PyInstaller path handling
+
+**Rule:** Never use `__file__` directly in services to construct data paths. Always use the `sys.frozen` + `BASE_DIR` pattern or a dedicated helper function.
+
+**Why:** Inside a frozen executable, `__file__` resolves to a path inside `_MEIPASS` (the temp extraction directory), not next to the `.exe`. Data files written there are lost on exit. User data must be stored next to the executable.
+
+**Correct pattern:**
+
+```python
+import sys, os
+
+if getattr(sys, "frozen", False):
+    BASE_DIR = os.path.dirname(sys.executable)   # next to .exe
+else:
+    BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # project root
+
+DB_PATH = os.path.join(BASE_DIR, "data", "db.sqlite")
+```
+
+**For bundled data files** (read-only, shipped inside the `.exe`), use `_MEIPASS`:
+
+```python
+def _find_criteria() -> str:
+    if getattr(sys, "frozen", False):
+        # 1. Next to .exe — user can override
+        candidate = os.path.join(os.path.dirname(sys.executable), "criteria.md")
+        if os.path.exists(candidate):
+            return candidate
+        # 2. Bundled inside the .exe
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            candidate = os.path.join(meipass, "criteria.md")
+            if os.path.exists(candidate):
+                return candidate
+    # 3. Development — project root
+    return os.path.join(BASE_DIR, "criteria.md")
+```
+
+New data files (non-code assets) must also be declared in the `.spec` file so PyInstaller includes them.
+
+## Sync httpx in routers
+
+**Rule:** LLM requests in FastAPI routers use sync `httpx.Client` inside `def` (not `async def`) endpoints. Do not convert to `async httpx` or `async def`.
+
+**Why:** The evaluation endpoint streams results via Server-Sent Events (SSE). Sending heartbeat pings to the browser while waiting for a slow LLM requires two concurrent operations: one thread waiting on the LLM response, another writing SSE keepalive events. In FastAPI, a sync `def` endpoint runs in a thread pool — this makes `threading.Event` and `threading.Thread` work naturally. An `async def` endpoint runs on the event loop, where blocking `httpx` calls would block the entire loop, preventing heartbeats from being sent.
+
+**Pattern used:**
+
+```python evaluation.py
+@router.get("/document/{document_id}")
+def evaluate_document(document_id: int, ...):  # sync def, not async
+    def stream():
+        q = queue.Queue()
+        t = threading.Thread(target=_call_llm_with_heartbeat, args=(instr, q))
+        t.start()
+        while True:
+            msg_type, msg_val = q.get()
+            if msg_type == "heartbeat":
+                yield ": heartbeat\n\n"
+            elif msg_type == "result":
+                yield f"data: {json.dumps(msg_val)}\n\n"
+                break
+    return StreamingResponse(stream(), media_type="text/event-stream")
+```
+
+## Frontend without external UI libraries
+
+**Rule:** The frontend uses only React 18 and `react-router-dom`. Do not add MUI, Ant Design, Chakra UI, or similar component libraries.
+
+**Why:** Third-party UI libraries significantly increase the JavaScript bundle size. PyInstaller embeds the compiled frontend inside the `.exe` — a larger bundle means a larger executable and slower startup. The current minimal setup keeps the frontend lean and build-reproducible.
+
+## API key security invariant
+
+**Rule:** The `api_key` field of `Model` must never be included in API responses sent to the frontend.
+
+**Why:** API keys stored in the database must not be exposed to the browser, even though the app runs locally. The settings page shows only whether a key has been configured (`has_key: bool`), not the key value.
+
+The serializer explicitly excludes `api_key`:
+
+```python config_router.py
+def _model_to_dict(m: Model) -> dict:
+    return {
+        "id": m.id,
+        "model_id": m.model_id,
+        "name": m.name,
+        "provider": m.provider,
+        "base_url": m.base_url,
+        "requires_key": m.requires_key,
+        "has_key": bool(m.api_key),   # ← boolean only, never the value
+        "is_active": m.is_active,
+    }
+    # api_key intentionally omitted
+```
+
+Do not add `api_key` to this dict or any other serializer.
+
+## Override preservation invariant
+
+**Rule:** When re-evaluating an instruction, update only `color`, `criteria_results`, `recommendations`, `model_used`, and `evaluated_at`. Never reset `overrides`.
+
+**Why:** Users manually mark false positives in evaluation results. These marks are deliberate editorial decisions that survive re-evaluation. Resetting them would discard user work silently.
+
+```python evaluation.py
+if evaluation:
+    evaluation.color = result.color
+    evaluation.criteria_results = result.criteria_results
+    evaluation.recommendations = result.recommendations
+    evaluation.model_used = result.model_used
+    evaluation.evaluated_at = datetime.utcnow()
+    # overrides not touched — user set them intentionally
+```
+
+## Non-instruction filter invariant
+
+**Rule:** The evaluation query must always filter by `classification.in_(["instruction", "possible"])`. Never remove this filter.
+
+**Why:** `non-instruction` sections are background text, tables of contents, and reference material. Sending them to the LLM would be wasteful (cost, latency) and would produce meaningless results since they aren't procedural instructions.
+
+```python evaluation.py
+instructions = (
+    db.query(Instruction)
+    .filter(
+        Instruction.document_id == document_id,
+        Instruction.include_in_evaluation == 1,
+        Instruction.classification.in_(["instruction", "possible"]),  # never remove
+    )
+    .all()
+)
+```
+
+## criteria.md priority order
+
+**Rule:** When locating `criteria.md`, always check locations in this order: (1) next to the `.exe`, (2) `_MEIPASS` bundle, (3) project root.
+
+**Why:** This lets users customize evaluation criteria without rebuilding the `.exe` — they place their own `criteria.md` next to the executable. The bundled criteria is the fallback, not the override.
+
+## Known technical debt
+
+<AccordionGroup>
+  <Accordion title="datetime.utcnow() is deprecated in Python 3.12+">
+    Several places use `datetime.utcnow()` which is deprecated. Replace with `datetime.now(timezone.utc)` when convenient. This is a low-risk change with no architectural implications.
+  </Accordion>
+  <Accordion title="_find_criteria() is duplicated">
+    The `_find_criteria()` function exists in both `evaluator.py` and `database.py`. It should be extracted into a shared utility module. Until then, keep both copies in sync.
+  </Accordion>
+  <Accordion title="API keys stored in plaintext SQLite">
+    API keys are stored without encryption in the SQLite database. The `cryptography` package is already in `requirements.txt`. Encryption is acceptable as a future improvement — the current approach is acceptable for a local desktop application but should be addressed before any multi-user or server deployment.
+  </Accordion>
+</AccordionGroup>

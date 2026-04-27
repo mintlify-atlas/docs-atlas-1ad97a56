@@ -1,0 +1,67 @@
+---
+title: "Install doc-reviewer on Windows"
+description: "Download the doc-reviewer Windows executable, configure your LLM API key, and run your first document evaluation — no Python installation required."
+---
+
+doc-reviewer is distributed as a standalone Windows executable built with PyInstaller. There is no installer to run and no Python environment to set up — just download and launch.
+
+## System requirements
+
+- Windows 10 or Windows 11 (64-bit)
+- Internet access to reach your LLM API endpoint (OpenAI, Anthropic, or a self-hosted server)
+- At least 200 MB of free disk space for the application and its data
+
+## Download and launch
+
+<Steps>
+  <Step title="Download the executable">
+    Download `doc-reviewer.exe` from the project releases page.
+  </Step>
+  <Step title="Place it in a dedicated folder">
+    Create a dedicated folder for doc-reviewer (for example, `C:\Tools\doc-reviewer\`). Place the `.exe` file there.
+
+    <Tip>
+      doc-reviewer stores its database and uploaded files in a `data/` subfolder next to the executable. Keeping it in a dedicated folder makes it easier to manage your data.
+    </Tip>
+  </Step>
+  <Step title="Launch the application">
+    Double-click `doc-reviewer.exe`. The application starts a local FastAPI server and opens in your default web browser automatically.
+
+    On first launch, doc-reviewer initializes its SQLite database and loads the default evaluation criteria from `criteria.md`.
+  </Step>
+  <Step title="Configure an LLM model">
+    Go to **Settings → Models** and add your API credentials. See [Configure LLM models](/guides/llm-models) for step-by-step instructions.
+  </Step>
+</Steps>
+
+## Customizing evaluation criteria
+
+You can override the default evaluation criteria by placing a `criteria.md` file in the same folder as the executable. doc-reviewer always checks for this file first before falling back to the bundled criteria.
+
+```
+C:\Tools\doc-reviewer\
+├── doc-reviewer.exe
+├── criteria.md          ← your custom criteria (optional)
+└── data\
+    ├── db.sqlite
+    └── uploads\
+```
+
+See [Criteria sets](/guides/criteria-sets) for the format and default content of `criteria.md`.
+
+## Data storage
+
+All data is stored locally on your machine:
+
+| Path | Contents |
+|------|----------|
+| `data/db.sqlite` | All documents, instructions, evaluations, and settings |
+| `data/uploads/` | Uploaded document files |
+
+<Warning>
+  Back up the `data/` folder to preserve your evaluation history. Deleting or moving the executable does not delete this folder, but deleting the folder removes all your data permanently.
+</Warning>
+
+## Running from source (developers)
+
+If you want to run doc-reviewer from source during development, see the [Developer setup guide](/dev/setup).

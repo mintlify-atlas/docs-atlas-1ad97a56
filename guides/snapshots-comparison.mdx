@@ -1,0 +1,69 @@
+---
+title: "Save snapshots and compare document versions"
+description: "Use snapshots to save evaluation results at a point in time and compare them against a baseline or a later version to track documentation quality changes."
+---
+
+Snapshots capture the full evaluation state of a document at a specific point in time. You can save snapshots before and after revising a document and then compare them to see exactly which instructions improved, degraded, or stayed the same.
+
+## Snapshot concepts
+
+Snapshots are organized into **comparison groups** (product groups). A group holds multiple snapshots — typically one per document version or review cycle.
+
+Each snapshot has a **role**:
+- **Baseline** — the reference point for comparison (for example, the state before revisions)
+- **Current** — later snapshots taken after changes
+
+When you designate a new snapshot as the baseline, the previous baseline automatically becomes a "current" snapshot.
+
+## Save a snapshot
+
+<Steps>
+  <Step title="Complete an evaluation">
+    Make sure the document has been evaluated. At least one instruction must have evaluation results before you can save a snapshot.
+  </Step>
+  <Step title="Open the Snapshots view">
+    Click **Snapshots** in the sidebar.
+  </Step>
+  <Step title="Create a comparison group">
+    If you don't have a comparison group yet, create one. Give it a name that identifies the product or document set (for example, "Admin Guide — v2.4").
+  </Step>
+  <Step title="Save the snapshot">
+    In your comparison group, click **Save snapshot**. Select the document and give the snapshot a descriptive name (for example, "Before revision", "After Q3 review"). Choose the role: **Baseline** or **Current**.
+  </Step>
+</Steps>
+
+<Tip>
+  Save a snapshot before you start revising a document. This gives you a baseline to compare against once you've made changes and re-evaluated.
+</Tip>
+
+## Compare two snapshots
+
+<Steps>
+  <Step title="Open a comparison group">
+    Navigate to **Snapshots** and open the comparison group that contains your snapshots.
+  </Step>
+  <Step title="Select snapshots to compare">
+    Choose two snapshots to compare: a baseline (A) and a current state (B). Alternatively, compare a snapshot against the document's live current evaluation results.
+  </Step>
+  <Step title="Review the diff">
+    The comparison view shows every instruction and how it changed between the two states:
+
+    | Change | Meaning |
+    |--------|---------|
+    | **Improved** | Color rating got better (e.g., orange → yellow) |
+    | **Degraded** | Color rating got worse (e.g., green → orange) |
+    | **Unchanged** | Same color in both states |
+    | **New** | Instruction only present in B (added) |
+    | **Removed** | Instruction only present in A (deleted) |
+
+    The summary bar shows counts for each change type.
+  </Step>
+</Steps>
+
+## Delete a snapshot
+
+To delete a snapshot, open the comparison group and use the delete action next to the snapshot. Deleted snapshots cannot be recovered.
+
+<Warning>
+  Deleting a baseline snapshot does not automatically promote any remaining snapshot to baseline. You'll need to manually designate a new baseline if required.
+</Warning>

@@ -1,0 +1,223 @@
+---
+title: "Database schema and migrations"
+description: "doc-reviewer SQLite schema: Project, Document, Instruction, Evaluation, Snapshot, CriteriaSet — field types, cascade deletes, and manual migration patterns."
+---
+
+doc-reviewer uses SQLite with SQLAlchemy ORM. There is no migration framework — all schema changes are applied as manual `ALTER TABLE` statements inside `_migrate_*` functions called from `init_db()` at every startup.
+
+The database is stored at `BASE_DIR/data/db.sqlite` where `BASE_DIR` is the directory containing the `.exe` in production or the project root in development.
+
+## Models
+
+### Project
+
+Groups documents belonging to the same product. Holds AI-generated product context used in LLM evaluation prompts.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | Integer PK | |
+| `name` | String | Required |
+| `product_context` | Text | Nullable — AI-generated or manually written |
+| `context_generated_at` | DateTime | Nullable — set when context is (re)generated |
+| `created_at` | DateTime | Default: `utcnow` |
+
+**Relationships:** `documents[]` (one-to-many, no cascade delete — documents remain when project deleted)
+
+---
+
+### Document
+
+Represents an uploaded file. Linked to `Instruction` records via cascade delete.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | Integer PK | |
+| `filename` | String | Original filename |
+| `file_type` | String | `pdf`, `docx`, `md`, `txt` |
+| `doc_type` | String | Nullable — user-selected type label |
+| `uploaded_at` | DateTime | Default: `utcnow` |
+| `last_evaluated_at` | DateTime | Nullable — updated after full evaluation |
+| `file_path` | String | Absolute path to file on disk |
+| `project_id` | Integer FK→projects | Nullable |
+
+**Relationships:** `instructions[]` (cascade delete), `project` (many-to-one)
+
+---
+
+### Instruction
+
+Represents a single section extracted from a document. One instruction can have one evaluation.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | Integer PK | |
+| `document_id` | Integer FK→documents | Cascade delete |
+| `title` | String | Section heading |
+| `content` | Text | Nullable — section body text |
+| `classification` | String | `instruction`, `possible`, `non-instruction` |
+| `page_number` | Integer | Nullable |
+| `level` | Integer | Nullable — heading depth |
+| `section_path` | String | Nullable — breadcrumb, e.g. `Parent > Child > This` |
+| `include_in_evaluation` | Integer | Default `1` (true) |
+
+**Relationships:** `evaluation` (one-to-one, cascade delete), `document` (many-to-one)
+
+---
+
+### Evaluation
+
+Stores the LLM evaluation result for one instruction.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | Integer PK | |
+| `instruction_id` | Integer FK→instructions | |
+| `criteria_results` | JSON | `{"1.1": "ok", "2.3": "error", ...}` |
+| `recommendations` | JSON | `[{"criterion": "2.3", "text": "...", "example": "..."}]` |
+| `color` | String | `green`, `yellow`, `orange`, `red` |
+| `evaluated_at` | DateTime | Default: `utcnow` |
+| `model_used` | String | Model ID string |
+| `overrides` | JSON | Default `{}` — `{"criteria": {"1.1": true}}` |
+
+**JSON formats:**
+
+```json criteria_results
+{
+  "0.1": "ok",
+  "0.2": "warning",
+  "1.1": "ok",
+  "2.3": "error",
+  "3.1": "ok"
+}
+```
+
+```json recommendations
+[
+  {
+    "criterion": "2.3",
+    "text": "Commands with multiple parameters should include usage examples.",
+    "example": "Example: --output /path/to/file --format json"
+  }
+]
+```
+
+```json overrides
+{
+  "criteria": {
+    "1.2": true
+  }
+}
+```
+
+---
+
+### Model
+
+LLM configuration. One model is active at a time.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | Integer PK | |
+| `model_id` | String (unique) | API model identifier |
+| `name` | String | Display name |
+| `provider` | String | `openai`, `anthropic`, `local` |
+| `base_url` | String | API base URL |
+| `requires_key` | Boolean | Default `True` |
+| `api_key` | Text | Nullable — stored in plaintext |
+| `is_active` | Boolean | Default `False` |
+| `created_at` | DateTime | |
+
+---
+
+### ProductGroup
+
+Named container for snapshots. Used to group snapshots for comparison.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | Integer PK | |
+| `name` | String | |
+| `created_at` | DateTime | |
+
+**Relationships:** `snapshots[]` (cascade delete)
+
+---
+
+### Snapshot
+
+Point-in-time capture of all evaluation results for a document.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | Integer PK | |
+| `group_id` | Integer FK→product_groups | Cascade delete |
+| `document_id` | Integer | Nullable (denormalized) |
+| `document_filename` | String | Nullable (denormalized) |
+| `name` | String | User-provided label |
+| `role` | String | `baseline` or `current` |
+| `created_at` | DateTime | |
+| `data` | JSON | Full snapshot payload |
+
+```json data field structure
+{
+  "sections": [
+    {
+      "title": "Настройка подключения",
+      "classification": "instruction",
+      "page_number": 12,
+      "color": "yellow",
+      "criteria_results": {"1.1": "ok", "2.3": "warning"},
+      "recommendations": [...],
+      "overrides": {},
+      "model_used": "gpt-4o",
+      "evaluated_at": "2024-01-15T10:30:00"
+    }
+  ],
+  "summary": {
+    "green": 5, "yellow": 3, "orange": 1, "red": 0, "total": 9
+  }
+}
+```
+
+---
+
+### CriteriaSet
+
+Stores evaluation criteria as Markdown content.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | Integer PK | |
+| `name` | String | Display name |
+| `content` | Text | Full Markdown — same format as `criteria.md` |
+| `is_active` | Boolean | One set active at a time |
+| `is_default` | Boolean | Marks the set loaded from `criteria.md` |
+| `created_at` | DateTime | |
+
+## Migration system
+
+Because Alembic is incompatible with PyInstaller's single-file packaging, all migrations are applied as explicit functions in `database.py`. Every function is called from `init_db()` on each startup and is idempotent — it checks before applying changes.
+
+| Function | What it does |
+|----------|-------------|
+| `_migrate_models_from_yml()` | Imports `models.yml` into the `models` table on first run (if table is empty) |
+| `_migrate_criteria_from_file()` | Loads `criteria.md` into `criteria_sets` on first run (if table is empty) |
+| `_migrate_add_project_column()` | Adds `project_id` column to `documents` via `ALTER TABLE` if not present |
+| `_migrate_create_default_project()` | Creates a "По умолчанию" project and assigns all orphan documents to it |
+
+**Adding a new column:**
+
+```python
+def _migrate_add_my_column():
+    with engine.connect() as conn:
+        columns = [row[1] for row in conn.execute(
+            text("PRAGMA table_info(my_table)")
+        )]
+        if "my_column" not in columns:
+            conn.execute(text(
+                "ALTER TABLE my_table ADD COLUMN my_column TEXT"
+            ))
+            conn.commit()
+```
+
+Always check first with `PRAGMA table_info` — SQLite does not support `ADD COLUMN IF NOT EXISTS`.

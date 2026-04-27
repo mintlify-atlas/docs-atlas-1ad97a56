@@ -1,0 +1,61 @@
+---
+title: "Organize documents with projects"
+description: "Use projects to group related documents for a single product and generate AI product context that improves LLM evaluation accuracy."
+---
+
+Projects in doc-reviewer are containers that group documents belonging to the same product. By organizing documents into projects, you can generate a shared product context — a short AI-generated description of the product, its audience, and key terminology — that is automatically included in every LLM evaluation prompt to improve result accuracy.
+
+## Create a project
+
+<Steps>
+  <Step title="Open the Projects page">
+    Click **Projects** in the sidebar. This is the default view when you launch doc-reviewer.
+  </Step>
+  <Step title="Create a new project">
+    Click **New project**, enter a name (for example, the product name), and confirm. The project appears in the project list immediately.
+  </Step>
+  <Step title="Add documents">
+    Open the project and click **Upload document** to add PDF, DOCX, Markdown, or TXT files. See [Uploading documents](/guides/uploading-documents) for details on supported formats and the upload flow.
+  </Step>
+</Steps>
+
+## Generate product context
+
+Product context is a short text (around 500 tokens) describing the product: its name, target audience, key terms, and architecture overview. It is automatically inserted into the LLM evaluation prompt for every instruction in the project's documents.
+
+<Steps>
+  <Step title="Make sure documents are uploaded">
+    Product context is generated from **non-instruction** sections in your documents — introductory chapters, overviews, and reference sections. Upload at least one document before generating context.
+  </Step>
+  <Step title="Generate context">
+    Open the project detail page and click **Generate context**. doc-reviewer collects up to 60 non-instruction sections from all documents in the project and sends them to your active LLM to produce a structured context summary.
+  </Step>
+  <Step title="Review and edit">
+    The generated context appears in an editable text field. You can modify it freely — add product-specific terminology, correct inaccuracies, or extend the description.
+  </Step>
+</Steps>
+
+<Tip>
+  After making significant changes to your document set (adding new manuals, updating architecture chapters), click **Regenerate context** to refresh the product context.
+</Tip>
+
+<Note>
+  Manual edits to the product context are preserved even after regeneration is triggered via the API. The UI always lets you review and adjust before saving.
+</Note>
+
+## Manage documents in a project
+
+You can reassign a document to a different project or remove it from a project without deleting it.
+
+From the project detail page, each document shows:
+- File name and type
+- Upload date and last evaluation date
+- Number of instruction sections and how many have been evaluated
+
+**Remove a document from a project** — assign it to a different project from the document settings, or unassign it entirely. The document remains in the system without a project association.
+
+**Delete a project** — this removes the project record. All documents previously in the project remain in the system with no project assignment. Evaluations and snapshots are not deleted.
+
+## Rename a project
+
+Open the project detail page, click the project name, and edit it inline.

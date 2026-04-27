@@ -1,0 +1,58 @@
+---
+title: "Export evaluation results to Excel"
+description: "Download a color-coded Excel (.xlsx) report of evaluation results for any evaluated document, suitable for sharing with reviewers or tracking in external tools."
+---
+
+doc-reviewer can export the evaluation results for any document as a color-coded Excel (.xlsx) file. The export includes every evaluated instruction with its quality score and all LLM recommendations.
+
+## Generate an export
+
+<Steps>
+  <Step title="Make sure the document has been evaluated">
+    At least one instruction must have evaluation results. If the document hasn't been evaluated yet, run an evaluation first — see [Run LLM evaluation](/guides/evaluation).
+  </Step>
+  <Step title="Open the document in the Evaluation view">
+    Navigate to **Evaluation** and select your document.
+  </Step>
+  <Step title="Click Export to Excel">
+    Click the **Export** button in the document header. The file downloads automatically as `{document_name}_review.xlsx`.
+  </Step>
+</Steps>
+
+## What the export contains
+
+The Excel file has a single sheet named **Результаты оценки** (Evaluation results) with four columns:
+
+| Column | Contents |
+|--------|----------|
+| **Раздел** (Section) | Instruction title |
+| **Стр.** (Page) | Page number where the section starts |
+| **Оценка** (Score) | Color label: Хорошо / Замечания / Проблемы / Критично |
+| **Рекомендации** (Recommendations) | All recommendations for this instruction, one per line |
+
+Recommendation text format in the Recommendations column:
+
+```
+[2.3] Описание проблемы
+Пример: Пример корректного оформления
+```
+
+## Color coding
+
+Each row in the Score column is filled with the instruction's color:
+
+| Color | Fill | Label |
+|-------|------|-------|
+| 🟢 Green | Light green (#C6EFCE) | Хорошо |
+| 🟡 Yellow | Light yellow (#FFEB9C) | Замечания |
+| 🟠 Orange | Light orange (#FFCC99) | Проблемы |
+| 🔴 Red | Light red (#FFC7CE) | Критично |
+
+The header row uses a blue background with white bold text.
+
+## Notes
+
+- Only evaluated instructions are included in the export. Unevaluated sections (even if classified as instructions) are skipped.
+- Override annotations are not included in the export file.
+- The Recommendations column has text wrap enabled to display multi-line content.
+- The first row is frozen so the header stays visible when scrolling.

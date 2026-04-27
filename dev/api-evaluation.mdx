@@ -1,0 +1,192 @@
+---
+title: "Evaluation API — LLM scoring with SSE streaming"
+description: "Evaluation API for doc-reviewer: stream full-document LLM scoring via SSE, evaluate a single instruction, retrieve stored results, and reset evaluations."
+---
+
+The Evaluation API sends instruction sections to the configured LLM and stores the results. Document-level evaluation uses Server-Sent Events (SSE) to stream per-instruction results in real time. All endpoints are under the `/api/evaluation` prefix.
+
+## Evaluate a document (SSE stream)
+
+```
+GET /api/evaluation/document/{document_id}
+```
+
+Evaluates all included instructions in a document. Results are streamed as SSE events.
+
+<ParamField path="document_id" type="integer" required>
+  Document ID.
+</ParamField>
+
+<ParamField query="resume" type="boolean">
+  Default `false`. If `true`, already-evaluated instructions are skipped — only unevaluated ones are sent to the LLM.
+</ParamField>
+
+**Response:** `text/event-stream`
+
+Each line is a `data:` event containing a JSON object. Event types:
+
+```json start event
+{"type": "start", "total": 46}
+```
+
+```json progress event
+{
+  "type": "progress",
+  "done": 3,
+  "total": 46,
+  "instruction_id": 101,
+  "color": "yellow",
+  "title": "Настройка подключения"
+}
+```
+
+```json skip event (resume mode)
+{
+  "type": "skip",
+  "done": 1,
+  "total": 46,
+  "instruction_id": 99,
+  "color": "green",
+  "title": "Установка компонента"
+}
+```
+
+```json error event (individual instruction failed)
+{
+  "type": "error",
+  "instruction_id": 102,
+  "title": "Добавление пользователя",
+  "message": "Превышен лимит запросов к API",
+  "advice": "Подождите несколько минут и попробуйте снова."
+}
+```
+
+```json done event
+{
+  "type": "done",
+  "summary": {
+    "green": 20,
+    "yellow": 15,
+    "orange": 8,
+    "red": 3,
+    "errors": 0
+  },
+  "aborted": false
+}
+```
+
+When `aborted: true`, evaluation stopped early due to a fatal error (e.g., invalid API key). When `aborted: false`, evaluation completed normally even if some individual instructions produced errors.
+
+**Timeouts:**
+- Per-request LLM timeout: 120 seconds
+- Per-instruction total timeout: 180 seconds
+- Heartbeat ping interval: 10 seconds (`: heartbeat` comment lines keep the connection alive)
+
+`400` — no instructions eligible for evaluation  
+`404` — document not found
+
+---
+
+## Evaluate a single instruction
+
+```
+POST /api/evaluation/instruction/{instruction_id}
+```
+
+Evaluates one instruction synchronously. Returns the result directly (no SSE). Updates the stored evaluation, preserving any existing `overrides`.
+
+<ParamField path="instruction_id" type="integer" required>
+  Instruction ID.
+</ParamField>
+
+```json Response
+{
+  "id": 55,
+  "instruction_id": 101,
+  "color": "yellow",
+  "criteria_results": {
+    "0.1": "ok",
+    "0.2": "ok",
+    "1.1": "ok",
+    "1.2": "ok",
+    "1.3": "ok",
+    "2.1": "ok",
+    "2.2": "ok",
+    "2.3": "warning",
+    "2.4": "ok",
+    "3.1": "ok",
+    "4.1": "ok"
+  },
+  "recommendations": [
+    {
+      "criterion": "2.3",
+      "text": "The step that introduces the --config flag doesn't show example values.",
+      "example": "Example: --config /etc/app/config.yml"
+    }
+  ],
+  "overrides": {},
+  "model_used": "gpt-4o",
+  "evaluated_at": "2024-01-15T10:30:00"
+}
+```
+
+`404` — instruction not found  
+`502` — LLM returned an error (body: `{"message": "...", "advice": "..."}`)
+
+---
+
+## Get evaluation result
+
+```
+GET /api/evaluation/instruction/{instruction_id}
+```
+
+Returns the stored evaluation for an instruction without re-running the LLM.
+
+<ParamField path="instruction_id" type="integer" required>
+  Instruction ID.
+</ParamField>
+
+Returns the same shape as `POST /api/evaluation/instruction/{id}`.
+
+`404` — no evaluation found for this instruction
+
+---
+
+## Reset document evaluations
+
+```
+DELETE /api/evaluation/document/{document_id}
+```
+
+Deletes all `Evaluation` records for all instructions in the document. The `last_evaluated_at` field on the document is also cleared.
+
+<ParamField path="document_id" type="integer" required>
+  Document ID.
+</ParamField>
+
+```json Response
+{"ok": true, "deleted": 46}
+```
+
+`404` — document not found
+
+---
+
+## Color scoring logic
+
+The `color` field is computed from the `criteria_results` values:
+
+```python evaluator.py
+def _compute_color(criteria_results: dict) -> str:
+    errors = sum(1 for v in criteria_results.values() if v == "error")
+    warnings = sum(1 for v in criteria_results.values() if v == "warning")
+
+    if errors == 0 and warnings <= 1:
+        return "green"
+    if errors <= 1:
+        return "yellow"
+    if errors <= 3:
+        return "orange"
+    return "red"
+```

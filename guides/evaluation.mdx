@@ -1,0 +1,86 @@
+---
+title: "Run LLM evaluation on instructions"
+description: "Learn how to evaluate all instructions in a document or re-evaluate individual sections, monitor streaming progress, and handle evaluation errors."
+---
+
+The evaluation step sends each instruction to your configured LLM and scores it against your active criteria set. Results stream back in real time so you can see progress as each instruction is evaluated.
+
+## Before you evaluate
+
+Make sure you have:
+1. Configured an active LLM model with a valid API key — see [Configure LLM models](/guides/llm-models)
+2. Uploaded and reviewed section classifications for your document — see [Review instructions](/guides/reviewing-instructions)
+3. Set up a criteria set (the default criteria are loaded automatically) — see [Criteria sets](/guides/criteria-sets)
+
+## Evaluate a document
+
+<Steps>
+  <Step title="Open the Evaluation view">
+    Click **Evaluation** in the sidebar and select your document from the document list.
+  </Step>
+  <Step title="Start evaluation">
+    Click the **Evaluate document** button. doc-reviewer streams evaluation results in real time.
+
+    Each instruction is sent to the LLM individually. You'll see a color badge appear next to each section as it completes.
+  </Step>
+  <Step title="Monitor progress">
+    The progress bar shows how many instructions have been evaluated out of the total. If an individual instruction fails (for example, due to a timeout), it is marked with an error and evaluation continues with the next section.
+  </Step>
+  <Step title="Resume an interrupted evaluation">
+    If evaluation is interrupted, use **Resume evaluation** to continue from where it stopped. Already-evaluated instructions are skipped — only unevaluated ones are sent to the LLM.
+  </Step>
+</Steps>
+
+## What the LLM evaluates
+
+For each instruction, the LLM receives:
+- The instruction title and full text
+- The active criteria set in Markdown format
+- (If available) The project's product context
+- The titles of up to 2 neighboring sections on each side for structural context
+
+The LLM responds with a JSON object containing a result for each criterion (`ok`, `warning`, or `error`) and a list of recommendations for failed criteria.
+
+## Color scoring
+
+doc-reviewer converts per-criterion results into a single color rating:
+
+| Color | Condition |
+|-------|-----------|
+| 🟢 Green | No errors, at most 1 warning |
+| 🟡 Yellow | At most 1 error |
+| 🟠 Orange | 2–3 errors |
+| 🔴 Red | 4 or more errors |
+
+Warnings contribute to the rating only when no errors are present.
+
+## Re-evaluate a single instruction
+
+Click any evaluated instruction in the document tree to open the detail panel. Use the **re-evaluate** button (↺) to send that single instruction to the LLM again. This is useful when:
+- You edited the section manually and want updated feedback
+- The previous evaluation returned an error
+- You changed the active LLM model and want fresh results
+
+Re-evaluation updates the color, criteria results, recommendations, and model used — but preserves any manual overrides you've set.
+
+## Reset all evaluations
+
+To clear all evaluation results for a document and start fresh, use **Reset evaluation** in the document header. This deletes all evaluation records for the document.
+
+<Warning>
+  Resetting evaluation cannot be undone. If you want to preserve the results, [save a snapshot](/guides/snapshots-comparison) or [export to Excel](/guides/export) before resetting.
+</Warning>
+
+## Handling errors
+
+If an instruction fails to evaluate, an error message is shown in the progress stream. Common causes:
+
+| Error | Cause | Fix |
+|-------|-------|-----|
+| API key not configured | No key set for the active model | Go to **Settings → Models** and enter your key |
+| Invalid API key | Key rejected with HTTP 401 | Check the key in **Settings → Models** |
+| Rate limit exceeded | HTTP 429 from the API | Wait a few minutes and retry |
+| Model timeout | No response within 180 seconds | Retry the section or switch to a faster model |
+| LLM server unavailable | HTTP 5xx | Check that your API endpoint is reachable |
+
+Individual instruction errors do not stop the evaluation — the process continues with the next section. At the end, the summary shows how many errors occurred alongside the color breakdown.

@@ -1,0 +1,122 @@
+---
+title: "Build the Windows executable with PyInstaller"
+description: "Package doc-reviewer into a standalone Windows .exe using PyInstaller — build steps, spec file configuration, and what gets bundled into the executable."
+---
+
+doc-reviewer is distributed as a standalone Windows executable built with PyInstaller. The build process compiles the React frontend, then packages the backend Python code and all assets into a single `.exe` file.
+
+## Prerequisites
+
+- Python 3.11 or 3.12 with `requirements.txt` installed (including `pyinstaller`)
+- Node.js 18+ and npm
+- Windows (PyInstaller `.exe` builds must run on Windows)
+
+## Build steps
+
+Run the build script from the project root:
+
+```bat
+build.bat
+```
+
+The script performs these steps in order:
+
+<Steps>
+  <Step title="Build the React frontend">
+    ```bat
+    cd frontend && npm run build
+    ```
+    Vite compiles the SPA into `frontend/dist/`. This directory is bundled into the `.exe` by PyInstaller.
+  </Step>
+  <Step title="Run PyInstaller">
+    ```bat
+    pyinstaller doc_reviewer.spec
+    ```
+    PyInstaller reads `doc_reviewer.spec` and produces `dist/doc-reviewer.exe`.
+  </Step>
+</Steps>
+
+The output executable is at `dist/doc-reviewer.exe`.
+
+## What's inside the executable
+
+PyInstaller bundles the following into `dist/doc-reviewer.exe`:
+
+| Asset | Source | Access at runtime |
+|-------|--------|-------------------|
+| Backend Python code | `backend/` | Normal import |
+| Python stdlib + pip packages | Site packages | Normal import |
+| React frontend | `frontend/dist/` | `sys._MEIPASS/frontend/dist/` |
+| Default criteria | `criteria.md` | `sys._MEIPASS/criteria.md` |
+| Default model config | `models.yml` | `sys._MEIPASS/models.yml` |
+| pymorphy3 dictionary | Installed package data | `sys._MEIPASS/` |
+
+At runtime, PyInstaller extracts bundled files to a temporary `_MEIPASS` directory. The application reads them from there but writes all user data (database, uploads) next to the `.exe` itself.
+
+## The spec file
+
+`doc_reviewer.spec` controls what PyInstaller includes. Key sections:
+
+```python doc_reviewer.spec
+a = Analysis(
+    ['run_prod.py'],            # entry point
+    pathex=['.'],
+    binaries=[],
+    datas=[
+        ('frontend/dist', 'frontend/dist'),   # compiled React app
+        ('criteria.md', '.'),                  # default criteria
+        ('models.yml', '.'),                   # default model config
+    ],
+    hiddenimports=[
+        'pymorphy3',
+        'pymorphy3.backends',
+        # ... other dynamic imports
+    ],
+    ...
+)
+```
+
+**Adding a new data file:**
+1. Place the file in the project directory
+2. Add a `('source_path', 'dest_in_meipass')` tuple to the `datas` list
+3. Read the file at runtime using the `sys._MEIPASS` path pattern
+
+```python
+import sys, os
+
+def _find_my_file() -> str:
+    if getattr(sys, "frozen", False):
+        meipass = getattr(sys, "_MEIPASS", "")
+        candidate = os.path.join(meipass, "my_file.txt")
+        if os.path.exists(candidate):
+            return candidate
+    return os.path.join(os.path.dirname(__file__), "my_file.txt")
+```
+
+## User data location
+
+When running as an `.exe`, all user data is stored in the same directory as the executable:
+
+```
+C:\Tools\doc-reviewer\
+├── doc-reviewer.exe
+├── criteria.md          ← optional user override
+└── data\
+    ├── db.sqlite        ← all application data
+    └── uploads\         ← uploaded documents
+```
+
+The `data/` directory is created automatically on first launch.
+
+## Troubleshooting builds
+
+| Problem | Likely cause | Fix |
+|---------|-------------|-----|
+| Missing module at runtime | Hidden import not declared | Add to `hiddenimports` in `.spec` |
+| `criteria.md` not found | Not included in `datas` | Add `('criteria.md', '.')` to `datas` |
+| Frontend not loading | `frontend/dist/` not built | Run `npm run build` in `frontend/` before PyInstaller |
+| pymorphy3 dictionary error | Package data not bundled | Add the pymorphy3 data dir to `datas` |
+
+<Note>
+  Always build the frontend (`npm run build`) before running PyInstaller. If `frontend/dist/` doesn't exist, the `.exe` will launch but show an error when navigating to the UI.
+</Note>
